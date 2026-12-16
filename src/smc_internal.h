@@ -5,6 +5,11 @@
 #ifndef PHYLOSMC_INTERNAL_H
 #define PHYLOSMC_INTERNAL_H
 #include "phylosmc.h"
+
+/* Report once at the boundary of a public operation, after releasing its temporary storage. */
+#define PSMC_COMPLETE(status) crpx_status_report_completion ((status), __FILE__, __LINE__, __func__)
+
+/* A call owns its scratch and may borrow immutable inputs shared by other calls. */
 typedef struct {
   const crpx_character_data *data;
   const crpx_substitution_model *model;
@@ -22,6 +27,7 @@ crpx_status psmc_private_prepare (psmc_evaluation *context, const crpx_character
                                   crpx_uniform_function uniform, void *state);
 psmc_root_mode psmc_private_root_mode (const psmc_options *options);
 crpx_node_id psmc_private_anchor (const psmc_evaluation *context, const crpx_tree *tree);
+crpx_status psmc_private_root_split (const crpx_tree *tree, const crpx_character_data *data, bool *side);
 crpx_status psmc_private_parameters (psmc_evaluation *context, psmc_particle *particle, bool sample, double *log_prior);
 crpx_status psmc_private_parameter_proposal (psmc_evaluation *context, psmc_particle *particle,
                                             double *reverse_forward, bool *valid);

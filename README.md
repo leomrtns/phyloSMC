@@ -1,22 +1,34 @@
 # phyloSMC
 phyloSMC samples phylogenetic trees and evolutionary parameters using sequential Monte Carlo (SMC). Annealed inference starts from a joint prior and gradually introduces the sequence likelihood. Online inference adds taxa to an existing posterior population, then allows the enlarged trees and their parameters to change during rejuvenation.
 The command-line program reads aligned DNA. The C API also accepts other finite-state observations and supplied substitution models. Curupixa provides tree sampling and operations, substitution likelihoods, clock distributions and numerical weight calculations. phyloSMC manages particles, importance updates and Metropolis–Hastings moves.
-For a mathematical account, including derivations of the likelihood, priors, importance weights and proposal corrections, read the [tutorial](docs/tutorial.md). The [validation guide](docs/validation.md) describes independent checks of the calculations.
+Start with the [documentation](docs/README.md) for the statistical methods, C API and validation. To browse the Docsify site locally, serve `docs/` with `python3 -m http.server 8000 --directory docs` and open port 8000 in your browser.
 ## Build
-Clone over SSH, including the pinned Curupixa dependency:
+Build with a C17 compiler, CMake 3.21 or later, and Git. By default, CMake uses `FetchContent` to check out the current Curupixa `main` branch and refresh it when you reconfigure online.
+
 ```sh
-git clone --recurse-submodules git@github.com:leomrtns/phyloSMC.git
+git clone https://github.com/leomrtns/phyloSMC.git
 cmake -S phyloSMC -B phyloSMC/build/release -DCMAKE_BUILD_TYPE=Release
 cmake --build phyloSMC/build/release --parallel
 ctest --test-dir phyloSMC/build/release --output-on-failure
 ```
-A C17 compiler and CMake 3.16 or later are required. Configuration downloads nothing. Add `-DBUILD_SHARED_LIBS=ON` for shared libraries. During joint development, configure with `-DPHYLOSMC_CURUPIXA_SOURCE=/path/to/curupixa` to use another checkout; that path stays in the build configuration.
-An example below, if you already have `curupixa` in another directory and wants to install the binaries in your `local`:
+
+To use your own Curupixa build, run one of the following configurations from the `phyloSMC` checkout.
+
+**Local source checkout.** Bring your Curupixa checkout up to date before configuring. CMake uses it directly and writes build outputs under `build/local`.
+
 ```sh
-cmake -S . -B build/local -DCMAKE_INSTALL_PREFIX="$HOME/local" -DPHYLOSMC_CURUPIXA_SOURCE="$HOME/Academic/software/curupixa"
-cmake --build build/local --parallel ## builds inside `build/local` (using the settings above, inside `build/local`)
-cmake --install build/local          ## installs the binaries in `$HOME/local/bin` and the library in `$HOME/local/lib`
+cmake -S . -B build/local -DFETCHCONTENT_SOURCE_DIR_CURUPIXA=/path/to/curupixa
 ```
+
+**Installed library.** Build and install current Curupixa with its `inference` component enabled. For a custom install location, add its prefix to `CMAKE_PREFIX_PATH` or set `curupixa_DIR` to the directory containing `curupixaConfig.cmake`.
+
+```sh
+cmake -S . -B build/system -DCURUPIXA_USE_SYSTEM=ON -DCMAKE_PREFIX_PATH=/path/to/curupixa/prefix
+```
+
+If a parent project already provides `curupixa::inference`, phyloSMC reuses it. Otherwise, the installed package is used when `CURUPIXA_USE_SYSTEM=ON`, and `FetchContent` handles the default and local source builds. Use a fresh build directory when switching modes.
+
+Add `-DBUILD_SHARED_LIBS=ON` when configuring to build shared libraries. A system Curupixa keeps the library type it was installed with. To install, set `-DCMAKE_INSTALL_PREFIX=/path/to/prefix` when configuring, build, and run `cmake --install` on the build directory. The default and local source modes install Curupixa alongside phyloSMC. For separate prefixes, downstream CMake projects can list both in `CMAKE_PREFIX_PATH`.
 ## An ordinary unrooted analysis
 ```sh
 build/release/phyloSMC alignment.fasta --particles 512 --moves 16 --seed 42
@@ -71,7 +83,7 @@ The first four taxa, in input order, are analysed by annealing. Remaining taxa a
 An arrival uses one importance update followed by rejuvenation. A difficult placement can concentrate weights severely, so inspect repeated runs and consider larger populations. Clocked or serially dated online insertion is not implemented.
 ## Output and interpretation
 Standard output is a tab-separated table containing each particle's weight, parameter coordinates and Newick tree with substitution lengths. Inapplicable substitution coordinates are `nan`; fixed model frequencies are reported when the model has four states. A fixed borrowed model's kappa or exchangeabilities are not recovered through this table. Scalar coordinates belonging to an inactive clock/tree-prior family are retained settings and must not be interpreted as inferred values. Keep particle weights when calculating posterior means or clade probabilities.
-Standard error reports log evidence, final effective sample size, stages, move acceptance and the number of surviving initial ancestors. Equal weights after resampling can accompany many copied particles. Surviving ancestors measure genealogy, whereas distinct tree configurations depend on subsequent moves. Compare independent runs and check whether topology and parameter summaries stabilise as particle count and rejuvenation increase.
+Standard error reports log evidence, final effective sample size, stages, move acceptance and the number of surviving initial ancestors. Use `--log-level error`, `--log-level warning` (the default), or `--log-level info` to filter Curupixa and phyloSMC diagnostics sent to standard error. Equal weights after resampling can accompany many copied particles. Surviving ancestors measure genealogy, whereas distinct tree configurations depend on subsequent moves. Compare independent runs and check whether topology and parameter summaries stabilise as particle count and rejuvenation increase.
 No consensus or best tree is selected automatically. The C API exposes clock ages and branch rates in addition to substitution-length output trees.
 ## C API
 The public option and particle structures have grown; rebuild downstream clients when upgrading.
@@ -79,4 +91,7 @@ Include `phylosmc.h`, initialise `psmc_options` with `psmc_options_init()`, and 
 For a fixed split, set `root_mode=PSMC_ROOT_FIXED` and supply one `root_side` boolean per taxon. Results copy those assignments. `psmc_root_split()` extracts assignments from a supplied rooted tree; `psmc_estimate_root_split()` performs the NJ/midpoint procedure. `psmc_online_split()` accepts an extended fixed split; ordinary `psmc_online()` handles unrooted and movable-root additions.
 Read the returned particles, weights and parameters, then free them with `psmc_result_free()`. Results retain observations but borrow the supplied immutable substitution model, which must remain alive until all dependent results are freed. A returned tree's node IDs refer to that particle; process transport and subsequent inference calls may rebuild representations. See the [API example](examples/api.c).
 Embed with `add_subdirectory()` and link `phyloSMC::phylosmc`, or use an installed package through `find_package(phyloSMC CONFIG REQUIRED)`. All mutable numerical workspaces belong to the analysis; independent serial analyses can run concurrently with separate random streams.
+
+For diagnostics, bind a custom callback or `crpx_logger_status_callback` with Curupixa’s `crpx_status_set_handler()` on each calling thread. Calls return `crpx_status` and report their completion through the same handler. Diagnostics from POSIX workers are relayed to the calling thread. Check the returned status for the outcome and restore the previous handler before releasing callback data. [C API example](examples/api.c)
+
 Copyright (C) 2026 Leonardo de Oliveira Martins. Licensed under [MIT](LICENSE). Curupixa and its incorporated permissive components retain their respective notices; see [the licence review](docs/licence-review.md).

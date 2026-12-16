@@ -1,8 +1,10 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
+/*! \file moves.c
+    \brief Population resampling and Metropolis–Hastings rejuvenation. */
 #include "smc_internal.h"
-#include <particle_weights.h>
-#include <topology_randomise.h>
+#include <curupixa/particle_weights.h>
+#include <curupixa/topology_randomise.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +16,7 @@ static crpx_status set_times (psmc_particle *particle);
 crpx_status
 psmc_private_resample (psmc_evaluation *context, psmc_result *result)
 {
+  /* Build the new population and genealogy before replacing the old state. */
   size_t *indices = malloc (result->count * sizeof (*indices));
   psmc_particle *copies = calloc (result->count, sizeof (*copies));
   size_t *ancestors = malloc (result->count * sizeof (*ancestors));
@@ -56,6 +59,7 @@ done:
 crpx_status
 psmc_private_rejuvenate (psmc_evaluation *context, psmc_result *result)
 {
+  /* Share the stream assignment and worker dispatch used for prior sampling. */
   return psmc_private_execute (context, result, false);
 }
 
@@ -86,7 +90,7 @@ psmc_private_rejuvenate_one (psmc_evaluation *context, psmc_result *result, size
         continue;
       }
       double difference = result->beta * (proposal.log_likelihood - current->log_likelihood);
-      if (!independent) difference += proposal.log_prior - current->log_prior;
+      if (!independent) difference += proposal.log_prior - current->log_prior; /* An independent prior proposal cancels this ratio. */
       status = psmc_private_draw (context, &u);
       if (status != CRPX_OK) {
         psmc_private_free_particle (&proposal);
@@ -179,6 +183,7 @@ local_proposal (psmc_evaluation *context, psmc_particle *proposal, double *rever
 static bool
 eligible_node (const crpx_tree *tree, crpx_node_id node, unsigned kind, const psmc_evaluation *context)
 {
+  /* Restrict NNI at the biological root or singleton anchor to preserve the imposed split. */
   bool clock = context->options->use_clock;
   psmc_root_mode mode = psmc_private_root_mode (context->options);
   if (mode == PSMC_UNROOTED && crpx_tree_first_child (tree, node) == CRPX_NODE_NONE &&
@@ -194,6 +199,7 @@ eligible_node (const crpx_tree *tree, crpx_node_id node, unsigned kind, const ps
 static crpx_status
 set_times (psmc_particle *particle)
 {
+  /* Reject impossible ages before rewriting any of the corresponding time lengths. */
   size_t nodes = crpx_tree_node_count (particle->tree);
   for (size_t i = 0; i < nodes; i++) {
     crpx_node_id parent = crpx_tree_parent (particle->tree, (crpx_node_id) i);

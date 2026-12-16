@@ -1,15 +1,17 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
+/*! \file rooting.c
+    \brief Determine root interpretation and extract or estimate fixed root splits. */
 #include "smc_internal.h"
-#include <rooting.h>
-#include <upgma.h>
-#include <math.h>
+#include <curupixa/rooting.h>
+#include <curupixa/upgma.h>
 #include <stdlib.h>
 #include <string.h>
 
 psmc_root_mode
 psmc_private_root_mode (const psmc_options *options)
 {
+  /* Only a dated model supplies biological direction by default. */
   return options->root_mode == PSMC_ROOT_DEFAULT ?
     (options->use_clock ? PSMC_ROOT_MOVABLE : PSMC_UNROOTED) : options->root_mode;
 }
@@ -17,6 +19,7 @@ psmc_private_root_mode (const psmc_options *options)
 crpx_node_id
 psmc_private_anchor (const psmc_evaluation *context, const crpx_tree *tree)
 {
+  /* Recover the singleton anchor by name after rearrangements or transport. */
   const char *name = crpx_character_data_name (context->data, 0);
   for (crpx_node_id v = 0; v < crpx_tree_node_count (tree); v++)
     if (crpx_tree_first_child (tree, v) == CRPX_NODE_NONE && crpx_tree_label (tree, v) &&
@@ -25,7 +28,7 @@ psmc_private_anchor (const psmc_evaluation *context, const crpx_tree *tree)
 }
 
 crpx_status
-psmc_root_split (const crpx_tree *tree, const crpx_character_data *data, bool *side)
+psmc_private_root_split (const crpx_tree *tree, const crpx_character_data *data, bool *side)
 { /* Resolve tip correspondence explicitly; an arbitrary internal storage orientation is not a rooted split. */
   if (!tree || !data || !side) return CRPX_ERROR_INVALID_ARGUMENT;
   crpx_status status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_UNIQUE_TIPS);
@@ -53,17 +56,23 @@ psmc_root_split (const crpx_tree *tree, const crpx_character_data *data, bool *s
 }
 
 crpx_status
+psmc_root_split (const crpx_tree *tree, const crpx_character_data *data, bool *side)
+{
+  return PSMC_COMPLETE (psmc_private_root_split (tree, data, side));
+}
+
+crpx_status
 psmc_estimate_root_split (const crpx_character_data *data, bool *side)
 { /* Build an explicitly data-dependent constraint: mismatch-distance NJ followed by midpoint rooting. */
-  if (!data || !side) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!data || !side) return PSMC_COMPLETE (CRPX_ERROR_INVALID_ARGUMENT);
   size_t n = crpx_character_data_taxa (data), states = crpx_character_data_states (data);
-  if (n < 2) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (n < 2) return PSMC_COMPLETE (CRPX_ERROR_INVALID_ARGUMENT);
   const double *observations = crpx_character_data_pattern_data (data);
   const size_t *weights = crpx_character_data_pattern_weights (data);
   const char **names = malloc (n * sizeof (*names));
   crpx_distance_matrix_t distances = NULL;
   crpx_tree *tree = NULL;
-  if (!names) return CRPX_ERROR_ALLOCATION;
+  if (!names) return PSMC_COMPLETE (CRPX_ERROR_ALLOCATION);
   crpx_status status = crpx_distance_matrix_new (n, &distances);
   for (size_t i = 0; i < n; i++) names[i] = crpx_character_data_name (data, i);
   for (size_t i = 0; i < n && status == CRPX_OK; i++) for (size_t j = 0; j < i && status == CRPX_OK; j++) {
@@ -85,7 +94,7 @@ psmc_estimate_root_split (const crpx_character_data *data, bool *side)
   if (status == CRPX_OK) status = crpx_tree_root_midpoint (tree, NULL, &location);
   if (status == CRPX_OK) status = crpx_tree_reroot_edge (tree, location.child, location.fraction,
                                                         CRPX_TREE_KEEP_OLD_ROOT, &root);
-  if (status == CRPX_OK) status = psmc_root_split (tree, data, side);
+  if (status == CRPX_OK) status = psmc_private_root_split (tree, data, side);
   crpx_tree_free (tree); crpx_distance_matrix_free (distances); free (names);
-  return status;
+  return PSMC_COMPLETE (status);
 }

@@ -5,17 +5,26 @@
     Wang et al. (2020), doi:10.1093/sysbio/syz028; Fourment et al. (2018), doi:10.1093/sysbio/syx090. */
 #ifndef PHYLOSMC_H
 #define PHYLOSMC_H
-#include <inference.h>
-#include <likelihood.h>
+#include <curupixa/inference.h>
+#include <curupixa/likelihood.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* Status-returning operations deliver their completion through Curupixa's per-thread diagnostics.
+   Use crpx_status_set_handler() in the calling thread to receive completion and underlying
+   diagnostics. The return value determines success. Handler state and random callback state are
+   caller-owned. An invocation uses private workspaces. Independent invocations can share live,
+   immutable inputs with workers=1 and independent random state. */
+
+/* Root interpretation and substitution coordinates to include in the particle state. */
 typedef enum { PSMC_ROOT_DEFAULT, PSMC_UNROOTED, PSMC_ROOT_MOVABLE, PSMC_ROOT_FIXED } psmc_root_mode;
 typedef enum { PSMC_MODEL_FIXED, PSMC_MODEL_F81, PSMC_MODEL_HKY, PSMC_MODEL_GTR } psmc_model_kind;
 enum {
   PSMC_INFER_BRANCH_RATE = 1u, PSMC_INFER_CLOCK_MEAN = 2u, PSMC_INFER_CLOCK_DISPERSION = 4u,
   PSMC_INFER_COALESCENT_SCALE = 8u, PSMC_INFER_BIRTH_RATE = 16u, PSMC_INFER_DEATH_RATE = 32u
 };
+/* One particle's model and prior coordinates. Fitted exchangeabilities sum to one. */
 typedef struct {
   double branch_rate, clock_mean, clock_dispersion, coalescent_scale, birth_rate, death_rate;
   double frequencies[4], kappa, exchangeabilities[6];
@@ -25,6 +34,7 @@ typedef struct {
   double median[6], log_sd[6];
   double frequency_concentration, exchangeability_concentration, kappa_median, kappa_log_sd;
 } psmc_hyperpriors;
+/* Analysis configuration. Initialize with psmc_options_init() before overriding fields. */
 typedef struct {
   size_t particles, mcmc_steps, max_stages;
   double conditional_ess, resample_ess, proposal_width, independence_probability, branch_prior_rate;
@@ -40,12 +50,14 @@ typedef struct {
   psmc_hyperpriors priors;
   size_t workers;
 } psmc_options;
+/* A population member with its current tree, scores and optional node-indexed clock arrays. */
 typedef struct {
   crpx_tree *tree;
   double *ages, *rates;
   double log_likelihood, log_prior;
   psmc_parameters parameters;
 } psmc_particle;
+/* Owned posterior population plus retained observations and a borrowed fixed model. */
 typedef struct {
   size_t count, stages, proposals, accepted;
   double beta, ess, log_evidence;
@@ -93,6 +105,7 @@ crpx_status psmc_root_split (const crpx_tree *tree, const crpx_character_data *d
 /* Construct NJ from observed mismatch proportions (ambiguous observations excluded per pair), root at midpoint,
    then extract the split. No jointly observed sites for a pair is an error. */
 crpx_status psmc_estimate_root_split (const crpx_character_data *data, bool *side);
+/* Release a result and its observation reference. NULL is allowed. */
 void psmc_result_free (psmc_result *result);
 /* Return a cloned tree with substitution lengths, including in clock analyses. */
 crpx_status psmc_substitution_tree (const psmc_result *result, size_t particle, crpx_tree **out);

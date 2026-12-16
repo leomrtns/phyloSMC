@@ -1,7 +1,9 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
+/*! \file main.c
+    \brief Command-line DNA analyses, diagnostics and particle table output. */
 #include "phylosmc.h"
-#include <global/random_number.h>
+#include <curupixa/global/global_variable.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +15,7 @@ static bool number (const char *text, size_t *value);
 static bool real (const char *text, double *value);
 static bool vector (const char *text, double *values, size_t n);
 static crpx_status read_tree (const char *path, crpx_tree **out);
+static void cli_diagnostic (void *state, crpx_status status, const char *file, int line, const char *function);
 
 int
 main (int argc, char **argv)
@@ -24,7 +27,7 @@ main (int argc, char **argv)
   size_t seed = 1, initial = 0;
   bool joint = true, infer_mean = false;
   psmc_model_kind kind = PSMC_MODEL_HKY;
-  const char *tree_file = NULL, *outgroup = NULL;
+  const char *tree_file = NULL, *outgroup = NULL, *log_level = "warning";
   double pi[4] = {.25,.25,.25,.25}, exchange[6] = {1,1,1,1,1,1}, kappa = 2;
   for (int i = 2; i < argc; i++) {
     if (i + 1 == argc) return usage ();
@@ -58,6 +61,9 @@ main (int argc, char **argv)
       else if (!strcmp (value, "yule")) options.tree_prior.kind = CRPX_TREE_PRIOR_YULE;
       else if (!strcmp (value, "birth-death")) options.tree_prior.kind = CRPX_TREE_PRIOR_BIRTH_DEATH;
       else return usage ();
+    } else if (!strcmp (name, "--log-level")) {
+      if (strcmp (value, "error") && strcmp (value, "warning") && strcmp (value, "info")) return usage ();
+      log_level = value;
     } else if (!strcmp (name, "--tree")) tree_file = value;
     else if (!strcmp (name, "--outgroup")) outgroup = value;
     else if (!strcmp (name, "--frequencies")) { if (!vector (value, pi, 4)) return usage (); }
@@ -114,6 +120,13 @@ main (int argc, char **argv)
   bool *side = NULL;
   crpx_rng_stream stream;
   crpx_rng_stream_init (&stream, seed, 0);
+  /* Logging uses a separate context. It does not consume the analysis's random stream. */
+  crpx_global_t logger = crpx_global_init (1, log_level);
+  if (!logger) {
+    fprintf (stderr, "phyloSMC: could not initialize the Curupixa logger\n");
+    return 1;
+  }
+  crpx_status_handler previous_handler = crpx_status_set_handler (cli_diagnostic, logger);
   crpx_status status = crpx_alignment_read (argv[1], true, &alignment);
   if (status == CRPX_OK) status = crpx_character_data_from_alignment_dna (alignment, true, &data);
   if (status == CRPX_OK) {
@@ -158,6 +171,7 @@ main (int argc, char **argv)
   if (status == CRPX_OK && initial) status = psmc_data_prefix (data, initial, &subset);
   if (status == CRPX_OK) status = psmc_anneal (subset ? subset : data, model, &options, uniform, &stream, &result);
   crpx_character_data_free (subset); subset = NULL;
+  /* Each complete population remains owned by this loop until its successor has succeeded. */
   for (size_t count = initial + 1; initial && count <= taxa && status == CRPX_OK; count++) {
     psmc_result *updated = NULL;
     status = psmc_data_prefix (data, count, &subset);
@@ -189,22 +203,41 @@ main (int argc, char **argv)
       crpx_tree_string_free (newick); crpx_tree_free (tree);
     }
   }
-  if (status != CRPX_OK) fprintf (stderr, "phyloSMC: %s\n", crpx_status_string (status));
   psmc_result_free (result); crpx_substitution_model_free (model);
   crpx_character_data_free (data); crpx_alignment_free (alignment); free (side);
+  crpx_status_report_completion (status, __FILE__, __LINE__, __func__);
+  crpx_status_set_handler (previous_handler.callback, previous_handler.user_data);
+  crpx_global_finalise (logger);
   return status == CRPX_OK ? 0 : 1;
 }
 
 static double
 uniform (void *state)
 {
+  /* Adapt the caller-owned Curupixa stream to the analysis callback signature. */
   return crpx_rng_stream_double (state);
 }
+
+static void
+cli_diagnostic (void *state, crpx_status status, const char *file, int line, const char *function)
+{
+  /* Curupixa reports end-of-file, hash probes and absent optional root lengths as NOT_FOUND.
+     Show those inner diagnostics at info level. Any terminal error is also reported by its caller. */
+  if (status == CRPX_ERROR_NOT_FOUND && function &&
+      (!strcmp (function, "crpx_file_getline") || !strcmp (function, "crpx_hashtable_get") ||
+       !strcmp (function, "crpx_tree_branch_length"))) {
+    crpx_logger_message (CRPX_LOGLEVEL_INFO, file, line, state, "%s: %s", function, crpx_status_string (status));
+  } else
+    crpx_logger_status_callback (state, status, file, line, function);
+}
+
 static int
 usage (void)
 {
+  /* Print argument errors and usage to the same stream as diagnostics, leaving stdout for TSV. */
   fputs ("Usage: phyloSMC ALIGNMENT [--particles N] [--moves N] [--workers N] [--seed N]\n"
     "  [--model jc69|f81|hky|gtr] [--parameters joint|fixed] [--initial-taxa N]\n"
+    "  [--log-level error|warning|info]\n"
     "  [--root-mode unrooted|fixed|movable] [--outgroup NAME,NAME | --tree FILE]\n"
     "  [--clock none|strict|lognormal|exponential|autocorrelated]\n"
     "  [--tree-prior coalescent|yule|birth-death] [--origin-age X]\n"
@@ -223,6 +256,7 @@ usage (void)
 static bool
 number (const char *text, size_t *value)
 {
+  /* Reject negative input before strtoull can reinterpret it as an unsigned value. */
   if (!text || !*text || *text == '-') return false;
   char *end;
   errno = 0;
@@ -234,6 +268,7 @@ number (const char *text, size_t *value)
 static bool
 real (const char *text, double *value)
 {
+  /* Consume exactly one finite option value. */
   char *end;
   errno = 0;
   double x = strtod (text, &end);
@@ -244,6 +279,7 @@ real (const char *text, double *value)
 static bool
 vector (const char *text, double *values, size_t n)
 {
+  /* Require exactly n comma-separated values in the documented order. */
   for (size_t i = 0; i < n; i++) {
     char *end;
     errno = 0;
@@ -256,6 +292,7 @@ vector (const char *text, double *values, size_t n)
 static crpx_status
 read_tree (const char *path, crpx_tree **out)
 {
+  /* Curupixa parses a NUL-terminated buffer and owns the tree produced on success. */
   FILE *file = fopen (path, "rb");
   if (!file) return CRPX_ERROR_IO;
   if (fseek (file, 0, SEEK_END)) { fclose (file); return CRPX_ERROR_IO; }

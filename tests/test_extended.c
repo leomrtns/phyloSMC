@@ -1,7 +1,9 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
+/*! \file test_extended.c
+    \brief Validate rooted and unrooted targets, online updates, and worker reproducibility. */
 #include "phylosmc.h"
-#include <global/random_number.h>
+#include <curupixa/global/random_number.h>
 #include <assert.h>
 #include <math.h>
 #include <string.h>
@@ -10,6 +12,7 @@ static double uniform (void *state) { return crpx_rng_stream_double (state); }
 static void
 same (const psmc_result *a, const psmc_result *b)
 {
+  /* Transport should reproduce the complete ordered population, including clock coordinates. */
   assert (a->log_evidence == b->log_evidence && a->accepted == b->accepted && a->stages == b->stages);
   for (size_t i = 0; i < a->count; i++) {
     char *x, *y;
@@ -40,6 +43,7 @@ main (void)
   psmc_options_init (&options);
   options.particles = 6000; options.mcmc_steps = 4;
   psmc_result *result, *extended;
+  /* Missing traits give unit likelihood. The four-tip unrooted prior has three equally probable splits. */
   OK (psmc_anneal (data, model, &options, uniform, &stream, &result));
   double mean = 0, cherry = 0;
   for (size_t i = 0; i < result->count; i++) {
@@ -58,11 +62,13 @@ main (void)
     }
     double zero;
     OK (crpx_tree_branch_length (tree, a, &zero));
+    /* The computational zero edge contributes no length to the five-edge mean. */
     assert (zero == 0 && crpx_tree_parent (tree, a) == crpx_tree_root (tree));
     cherry += result->weights[i] * (crpx_tree_parent (tree, b) == crpx_tree_parent (tree, c));
   }
   assert (fabs (mean - .1) < .006 && fabs (cherry - 1./3) < .035);
   psmc_result_free (result);
+  /* Compare likelihood integrated over one exponential edge, then over the two edges separating A and B after insertion. */
   uint8_t observed[] = {0,1};
   OK (crpx_character_data_from_binary (names, 2, 1, observed, NULL, true, &two));
   options.particles = 20000; options.mcmc_steps = 0;
@@ -78,6 +84,7 @@ main (void)
   bool side[] = {true,true,false,false};
   options.root_mode = PSMC_ROOT_FIXED; options.root_side = side;
   options.particles = 1200; options.mcmc_steps = 3;
+  /* Side names are exchangeable. Test membership relative to the first tip with and without a clock. */
   for (unsigned clock = 0; clock < 2; clock++) {
     options.use_clock = clock;
     OK (psmc_anneal (data, model, &options, uniform, &stream, &result));
@@ -91,6 +98,7 @@ main (void)
   }
   options.use_clock = false;
   options.particles = 3000; options.resample_ess = .01;
+  /* Online insertion must preserve the split and near-unit evidence for these missing observations. */
   OK (psmc_data_prefix (data, 3, &three));
   OK (psmc_anneal (three, model, &options, uniform, &stream, &result));
   OK (psmc_online_split (result, data, side, uniform, &stream, &extended));
@@ -104,6 +112,7 @@ main (void)
   OK (psmc_data_prefix (all,3,&three));
   OK (psmc_anneal (three,model,&options,uniform,&stream,&result));
   crpx_character_data_free (three);
+  /* Use each extended result as the input for the next arrival. */
   for (size_t n=4;n<=6;n++) {
     OK (psmc_data_prefix (all,n,&three));
     OK (psmc_online_split (result,three,all_side,uniform,&stream,&extended));
@@ -150,6 +159,7 @@ main (void)
     psmc_result_free (result); psmc_result_free (extended);
   }
 #endif
+  /* Invalid combinations must return a status and leave no result for the caller to own. */
   options.use_clock = false; options.root_mode = PSMC_UNROOTED;
   options.infer = PSMC_INFER_BRANCH_RATE; options.workers = 0;
   result = (void *)1;

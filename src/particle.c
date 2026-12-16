@@ -1,8 +1,9 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
+/*! \file particle.c
+    \brief Per-analysis scratch, particle ownership, prior draws and log scores. */
 #include "smc_internal.h"
-#include <particle_weights.h>
-#include <topology_randomise.h>
+#include <curupixa/topology_randomise.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,7 @@ crpx_status
 psmc_private_prepare (psmc_evaluation *context, const crpx_character_data *data, const crpx_substitution_model *model,
                       const psmc_options *options, crpx_uniform_function uniform, void *state)
 {
+  /* Check the model/options contract before allocating any per-analysis numerical storage. */
   if (!data || !model || !options || !uniform || !options->particles || !options->max_stages ||
       crpx_character_data_taxa (data) < 2 ||
       crpx_character_data_states (data) != crpx_substitution_model_states (model) ||
@@ -83,6 +85,7 @@ psmc_private_prepare (psmc_evaluation *context, const crpx_character_data *data,
 void
 psmc_private_clear (psmc_evaluation *context)
 {
+  /* Called for partial preparation as well as a completed invocation. */
   free (context->lengths);
   free (context->root_side);
   crpx_likelihood_workspace_free (context->likelihood);
@@ -92,6 +95,7 @@ psmc_private_clear (psmc_evaluation *context)
 crpx_status
 psmc_private_result_new (psmc_evaluation *context, psmc_result **out)
 {
+  /* The result's observation reference and copied split outlive this evaluation workspace. */
   psmc_result *result = calloc (1, sizeof (*result));
   if (!result) return CRPX_ERROR_ALLOCATION;
   result->count = context->options->particles;
@@ -128,6 +132,7 @@ psmc_private_result_new (psmc_evaluation *context, psmc_result **out)
 crpx_status
 psmc_private_draw_prior (psmc_evaluation *context, psmc_particle *particle)
 {
+  /* Draw model coordinates first, then topology and branches conditional on them. */
   crpx_tree_workspace_reset (context->traversal);
   size_t taxa = crpx_character_data_taxa (context->data), nodes = context->nodes;
   const char **names = malloc (taxa * sizeof (*names));
@@ -176,6 +181,7 @@ psmc_private_draw_prior (psmc_evaluation *context, psmc_particle *particle)
 crpx_status
 psmc_private_evaluate (psmc_evaluation *context, psmc_particle *particle)
 {
+  /* Proposals may replace topology and node IDs. Reset traversal views and reuse numerical capacity. */
   crpx_tree_workspace_reset (context->traversal);
   crpx_likelihood_options options;
   crpx_likelihood_options_init (&options);
@@ -218,7 +224,7 @@ psmc_private_evaluate (psmc_evaluation *context, psmc_particle *particle)
     size_t n = crpx_character_data_taxa (context->data), first = 0;
     bool *actual = malloc (n * sizeof (*actual));
     if (!actual) return CRPX_ERROR_ALLOCATION;
-    status = psmc_root_split (particle->tree, context->data, actual);
+    status = psmc_private_root_split (particle->tree, context->data, actual);
     if (status != CRPX_OK) { free (actual); return status; }
     bool matches = true;
     for (size_t i = 0; i < n; i++) {
@@ -251,6 +257,7 @@ psmc_private_evaluate (psmc_evaluation *context, psmc_particle *particle)
 crpx_status
 psmc_private_copy_particle (const psmc_particle *source, psmc_particle *copy)
 {
+  /* Copies can mutate independently after resampling or after a proposal is selected. */
   memset (copy, 0, sizeof (*copy));
   crpx_status status = crpx_tree_clone (source->tree, &copy->tree);
   if (status != CRPX_OK) return status;
@@ -274,6 +281,7 @@ psmc_private_copy_particle (const psmc_particle *source, psmc_particle *copy)
 void
 psmc_private_free_particle (psmc_particle *particle)
 {
+  /* A cleared slot may be safely released after partial construction. */
   crpx_tree_free (particle->tree);
   free (particle->ages);
   free (particle->rates);
@@ -283,6 +291,7 @@ psmc_private_free_particle (psmc_particle *particle)
 crpx_status
 psmc_private_draw (psmc_evaluation *context, double *value)
 {
+  /* Some transforms use log(u). Avoid log(0) while preserving the callback's recoverable failures. */
   crpx_status status = crpx_sample_uniform (context->uniform, context->state, value);
   if (status == CRPX_OK && !*value) *value = 0x1p-54;
   return status;
@@ -291,6 +300,7 @@ psmc_private_draw (psmc_evaluation *context, double *value)
 crpx_status
 psmc_private_index_draw (psmc_evaluation *context, size_t count, size_t *index)
 {
+  /* Extended precision avoids rounding an open upper endpoint to count on common platforms. */
   double u;
   crpx_status status = psmc_private_draw (context, &u);
   if (status == CRPX_OK) *index = (size_t) ((long double) u * count);

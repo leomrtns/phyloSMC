@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
+/* Check analytically tractable SMC targets, failure recovery and clock moves. */
 #include "phylosmc.h"
-#include <global/random_number.h>
+#include <curupixa/global/random_number.h>
 #include <assert.h>
 #include <math.h>
 #include <string.h>
@@ -13,6 +14,7 @@ uniform (void *state)
 static double
 invalid_uniform (void *state)
 {
+  /* The engine requires the half-open interval [0, 1). */
   (void) state;
   return 1;
 }
@@ -36,6 +38,7 @@ main (void)
   OK (psmc_data_prefix (data, 3, &prefix));
   psmc_result *result, *updated;
   OK (psmc_anneal (prefix, model, &options, uniform, &stream, &result));
+  /* Missing tips give a constant likelihood of one, so annealing takes one step. */
   assert (fabs (result->log_evidence) < 1e-12 && result->beta == 1 && result->stages == 1);
   /* With unknown observations, prior branch means must survive MH and online weighting. */
   double mean = 0;
@@ -87,6 +90,8 @@ main (void)
   crpx_character_data *extended;
   OK (crpx_character_data_from_binary (names, 3, 1, third, NULL, true, &extended));
   OK (psmc_online (result, extended, uniform, &stream, &updated));
+  /* Average over the three rooted triples. The observed pair spans two edges
+     when it forms a cherry and three for either of the other topologies. */
   double r = 10.0 / 12;
   double exact_three = .25 * (1 - (r * r + 2 * r * r * r) / 3);
   assert (fabs (exp (updated->log_evidence) - exact_three) < .003);

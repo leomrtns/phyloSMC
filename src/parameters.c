@@ -1,7 +1,9 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
+/*! \file parameters.c
+    \brief Sample and score parameter hyperpriors and propose Metropolis updates. */
 #include "smc_internal.h"
-#include <prob_distribution.h>
+#include <curupixa/prob_distribution.h>
 #include <math.h>
 #include <string.h>
 
@@ -12,6 +14,7 @@ void
 psmc_private_models (const psmc_options *options, const psmc_parameters *p,
                       crpx_tree_prior *prior, crpx_clock_model *clock)
 {
+  /* Model families are analysis-wide. Their numerical parameters follow the particle. */
   *prior = options->tree_prior;
   *clock = options->clock;
   prior->coalescent_scale = p->coalescent_scale;
@@ -23,7 +26,8 @@ psmc_private_models (const psmc_options *options, const psmc_parameters *p,
 
 crpx_status
 psmc_private_parameters (psmc_evaluation *context, psmc_particle *particle, bool sample, double *log_prior)
-{ /* Proper hyperpriors are part of every annealed target, including temperature zero. */
+{
+  /* Use the same density when generating particles at beta zero and scoring them at later temperatures. */
   const psmc_options *o = context->options;
   psmc_parameters *p = &particle->parameters;
   double density = 0;
@@ -41,6 +45,7 @@ psmc_private_parameters (psmc_evaluation *context, psmc_particle *particle, bool
   if (sample && o->substitution != PSMC_MODEL_HKY) p->kappa = NAN;
   if (sample && o->substitution != PSMC_MODEL_GTR)
     for (size_t i = 0; i < 6; i++) p->exchangeabilities[i] = NAN;
+  /* The position in this array matches the inference bit and the corresponding hyperprior slot. */
   double *positive[] = {&p->branch_rate,&p->clock_mean,&p->clock_dispersion,&p->coalescent_scale,&p->birth_rate,&p->death_rate};
   for (unsigned i = 0; i < 6; i++) if (o->infer & (1u << i)) {
     if (sample) {
@@ -78,10 +83,11 @@ psmc_private_parameters (psmc_evaluation *context, psmc_particle *particle, bool
 crpx_status
 psmc_private_parameter_proposal (psmc_evaluation *context, psmc_particle *particle,
                                  double *reverse_forward, bool *valid)
-{ /* Multipliers for positive scalars; symmetric pair transfers within each simplex. */
+{
   const psmc_options *o = context->options;
   psmc_parameters *p = &particle->parameters;
   double *positive[] = {&p->branch_rate,&p->clock_mean,&p->clock_dispersion,&p->coalescent_scale,&p->birth_rate,&p->death_rate};
+  /* Select one active scalar or one complete simplex with equal probability. */
   size_t count = o->substitution == PSMC_MODEL_FIXED ? 0 : o->substitution == PSMC_MODEL_F81 ? 1 : 2;
   for (unsigned i = 0; i < 6; i++) if (o->infer & (1u << i)) count++;
   if (!count) { *valid = false; return CRPX_OK; }
@@ -104,6 +110,7 @@ psmc_private_parameter_proposal (psmc_evaluation *context, psmc_particle *partic
   if (status != CRPX_OK) return status;
   double change = (2 * u - 1) * o->proposal_width;
   if (scalar) {
+    /* Symmetry on the log scale gives a reverse/forward ratio of new over old on the natural scale. */
     *scalar *= exp (change);
     *reverse_forward = change;
     *valid = isfinite (*scalar) && *scalar > 0;
@@ -113,6 +120,7 @@ psmc_private_parameter_proposal (psmc_evaluation *context, psmc_particle *partic
     if (status == CRPX_OK) status = psmc_private_index_draw (context, n - 1, &b);
     if (status != CRPX_OK) return status;
     if (b >= a) b++;
+    /* The two coordinates keep the same sum. Reject moves outside the open simplex. */
     double total = vector[a] + vector[b];
     vector[a] += change * total;
     vector[b] = total - vector[a];
@@ -124,6 +132,7 @@ psmc_private_parameter_proposal (psmc_evaluation *context, psmc_particle *partic
 static crpx_status
 simplex (psmc_evaluation *context, double *values, size_t n, double alpha, bool sample, double *density)
 {
+  /* Draw a symmetric Dirichlet by normalising independent unit-scale Gamma variates. */
   double total = 0;
   if (sample) {
     for (size_t i = 0; i < n; i++) {
@@ -136,6 +145,7 @@ simplex (psmc_evaluation *context, double *values, size_t n, double alpha, bool 
     }
     for (size_t i = 0; i < n; i++) values[i] /= total;
   }
+  /* Keep the normalising constant so the accumulated value is the full log density. */
   *density += crpx_lgammafn (n * alpha, NULL) - n * crpx_lgammafn (alpha, NULL);
   for (size_t i = 0; i < n; i++) {
     if (!isfinite (values[i]) || values[i] <= 0) return CRPX_ERROR_INVALID_ARGUMENT;

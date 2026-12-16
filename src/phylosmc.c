@@ -1,15 +1,20 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
+/*! \file phylosmc.c
+    \brief Sequence annealing and taxon-arrival importance updates. */
 #include "smc_internal.h"
-#include <particle_weights.h>
-#include <topology_randomise.h>
+#include <curupixa/particle_weights.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
+static crpx_status online (const psmc_result *previous, const crpx_character_data *data, const bool *root_side,
+                           crpx_uniform_function uniform, void *state, psmc_result **out);
+
 void
 psmc_options_init (psmc_options *options)
 {
+  /* Designated initialization also zeroes the optional inference and rooting fields. */
   if (options) {
     *options = (psmc_options){.particles=256, .mcmc_steps=8, .max_stages=1000,
       .conditional_ess=.8, .resample_ess=.5, .proposal_width=.5, .independence_probability=.05,
@@ -22,6 +27,7 @@ psmc_options_init (psmc_options *options)
 void
 psmc_result_free (psmc_result *result)
 {
+  /* Partial construction is valid here. Only the population owns its copied split. */
   if (!result) return;
   if (result->particles)
     for (size_t i = 0; i < result->count; i++)
@@ -38,7 +44,7 @@ crpx_status
 psmc_anneal (const crpx_character_data *data, const crpx_substitution_model *model, const psmc_options *options,
              crpx_uniform_function uniform, void *state, psmc_result **out)
 { /* Each stage changes likelihood power, records its normaliser, then moves states at that power. */
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return PSMC_COMPLETE (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   psmc_evaluation context = {0};
   psmc_result *result = NULL;
@@ -57,6 +63,7 @@ psmc_anneal (const crpx_character_data *data, const crpx_substitution_model *mod
   status = psmc_private_execute (&context, result, true);
   if (status != CRPX_OK) goto done;
   while (result->beta < 1 && result->stages < options->max_stages) {
+    /* The incremental log normalizer is calculated against the current normalized weights. */
     for (size_t i = 0; i < count; i++)
       scores[i] = result->particles[i].log_likelihood;
     double next, normaliser;
@@ -84,12 +91,12 @@ done:
   free (scores);
   psmc_result_free (result);
   psmc_private_clear (&context);
-  return status;
+  return PSMC_COMPLETE (status);
 }
 
-crpx_status
-psmc_online_split (const psmc_result *previous, const crpx_character_data *data, const bool *root_side,
-                   crpx_uniform_function uniform, void *state, psmc_result **out)
+static crpx_status
+online (const psmc_result *previous, const crpx_character_data *data, const bool *root_side,
+        crpx_uniform_function uniform, void *state, psmc_result **out)
 { /* A dimension-changing importance proposal, followed by full-posterior MH rejuvenation. */
   if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
   *out = NULL;
@@ -142,6 +149,7 @@ psmc_online_split (const psmc_result *previous, const crpx_character_data *data,
     pendant = -log1p (-u) / rate;
     log_proposal += log (rate) - rate * pendant;
     if (edge == crpx_tree_root (old->tree)) {
+      /* A new root adds a second independent length. Inserting on an edge instead splits its old length. */
       status = psmc_private_draw (&context, &u);
       if (status != CRPX_OK) goto done;
       stem = -log1p (-u) / rate;
@@ -154,7 +162,7 @@ psmc_online_split (const psmc_result *previous, const crpx_character_data *data,
         status = CRPX_ERROR_INVALID_ARGUMENT;
         goto done;
       }
-      log_proposal -= log (length);
+      log_proposal -= log (length); /* Uniform fraction expressed in length coordinates. */
     }
     psmc_particle *particle = result->particles + i;
     particle->parameters = old->parameters;
@@ -182,14 +190,22 @@ done:
 }
 
 crpx_status
+psmc_online_split (const psmc_result *previous, const crpx_character_data *data, const bool *root_side,
+                   crpx_uniform_function uniform, void *state, psmc_result **out)
+{
+  return PSMC_COMPLETE (online (previous, data, root_side, uniform, state, out));
+}
+
+crpx_status
 psmc_substitution_tree (const psmc_result *result, size_t particle, crpx_tree **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return PSMC_COMPLETE (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!result || particle >= result->count) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result || particle >= result->count) return PSMC_COMPLETE (CRPX_ERROR_INVALID_ARGUMENT);
   const psmc_particle *input = result->particles + particle;
   crpx_status status = crpx_tree_clone (input->tree, out);
-  if (status != CRPX_OK || !result->options.use_clock) return status;
+  if (status != CRPX_OK || !result->options.use_clock) return PSMC_COMPLETE (status);
+  /* Convert the clone so downstream formatting cannot alter a retained dated tree. */
   size_t nodes = crpx_tree_node_count (input->tree);
   double *lengths = malloc (nodes * sizeof (*lengths));
   if (!lengths)
@@ -203,12 +219,12 @@ psmc_substitution_tree (const psmc_result *result, size_t particle, crpx_tree **
     crpx_tree_free (*out);
     *out = NULL;
   }
-  return status;
+  return PSMC_COMPLETE (status);
 }
 
 crpx_status
 psmc_online (const psmc_result *previous, const crpx_character_data *data, crpx_uniform_function uniform,
              void *state, psmc_result **out)
 {
-  return psmc_online_split (previous, data, NULL, uniform, state, out);
+  return PSMC_COMPLETE (online (previous, data, NULL, uniform, state, out));
 }

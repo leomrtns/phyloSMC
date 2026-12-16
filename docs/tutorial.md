@@ -21,9 +21,13 @@ The two-tip tree has one edge and one topology. By comparison, a rooted binary t
 $$
 p_R(T)=\frac{1}{(2n-3)!!}.
 $$
-PDA abbreviates “proportional to distinguishable arrangements”. Uniformity refers to labelled topologies, rather than unlabelled shapes.
+PDA abbreviates “proportional to distinguishable arrangements”. Its equal probabilities apply to labelled topologies. An unlabelled shape can represent several labelled topologies and therefore carry more total probability. Felsenstein discusses these counts [12].
 An orientation stored in a C tree object does not itself add a biological root to the statistical state. For unrooted inference, phyloSMC places its binary storage root at the endpoint of the first taxon's pendant edge. One incoming edge then has length zero and is solely computational. The remaining $2n-3$ edges are the actual unrooted edges. Sampling a uniform rooted topology on the other $n-1$ tips gives exactly $(2n-5)!!$ alternatives, each representing one unrooted topology.
 This convention avoids an additional length parameter. Assigning independent exponential priors to both parts of an artificially split edge would instead give their sum a gamma distribution, changing the intended prior.
+
+![Four-taxon binary storage tree and its unrooted equivalent after collapsing the zero-length anchor edge.](figures/unrooted-anchor.png)
+
+*Figure 1. The storage root is joined to the first tip A by a computational zero-length edge. Collapsing it leaves A's positive pendant length and the five actual edges of the quartet.*
 ### 1.2 Conditioning on a root split
 Let $C=A\mid B$ specify a root bipartition, with $|A|=a$ and $|B|=b=n-a$. Define $R(m)=(2m-3)!!$, with $R(1)=1$. Under rooted PDA,
 $$
@@ -37,7 +41,7 @@ For each taxon pair, let $S_{ij}$ contain the jointly observed, unambiguous site
 $$
 D_{ij}=\frac{\sum_{s\in S_{ij}}m_s\mathbf1\{y_{is}\ne y_{js}\}}{\sum_{s\in S_{ij}}m_s}.
 $$
-A pair with an empty denominator is an error. Curupixa constructs a neighbour-joining tree from these distances [11], using its documented non-negative limb policy. Midpoint rooting then selects the halfway point of a diameter path, and the two groups on that edge define the constraint. The mismatch proportions provide a rough initial division; no correction for multiple substitutions is applied. This selection is only invoked when a fixed split is requested without an explicit source.
+A pair with an empty denominator is an error. Curupixa constructs a neighbour-joining tree from these distances [11], using its documented non-negative limb policy. Midpoint rooting then selects the halfway point of a diameter path, and the two groups on that edge define the constraint [13]. The mismatch proportions provide an initial division without a correction for multiple substitutions. This selection is only invoked when a fixed split is requested without an explicit source.
 ## 2. Sequence evolution and the pruning likelihood
 For a finite state alphabet, a continuous-time Markov process has generator $Q$, with $q_{ij}\geq0$ for $i\ne j$ and
 $$
@@ -49,7 +53,7 @@ $$
 $$
 so $b$ is the expected number of substitutions per site under stationarity.
 ### 2.1 JC69, F81, HKY and GTR
-JC69 has equal DNA frequencies and equal exchangeabilities. F81 allows positive frequencies $\pi_A,\pi_C,\pi_G,\pi_T$ summing to one, with common exchangeability. HKY additionally multiplies the A–G and C–T exchangeabilities by $\kappa>0$ [4]. GTR uses six positive symmetric exchangeabilities $s_{ij}=s_{ji}$:
+JC69 has equal DNA frequencies and equal exchangeabilities [14]. F81 allows positive frequencies $\pi_A,\pi_C,\pi_G,\pi_T$ summing to one, with common exchangeability [5]. HKY additionally multiplies the A–G and C–T exchangeabilities by $\kappa>0$ [4]. GTR uses six positive symmetric exchangeabilities $s_{ij}=s_{ji}$ [15]:
 $$
 \widetilde q_{ij}=s_{ij}\pi_j,\qquad
 Q=\frac{\widetilde Q}{-\sum_i\pi_i\widetilde q_{ii}}.
@@ -137,7 +141,7 @@ $$
 F(t)=\frac{\lambda_b t}{1+\lambda_b t},\qquad
 f(t)=\frac{\lambda_b}{(1+\lambda_b t)^2}.
 $$
-The ordered branching ages $0<t_1<\cdots<t_{n-1}<O$ have density $(n-1)!\prod_i f(t_i)/F(O)$. Multiplying by the uniform ranked-pair probabilities gives the density of the corresponding labelled tree. Yule is obtained by setting $\mu_d=0$. These conditioning choices follow the reconstructed-process treatment discussed by Gernhard [7]; other conditioning choices give different priors and evidence values.
+The ordered branching ages $0<t_1<\cdots<t_{n-1}<O$ have density $(n-1)!\prod_{i=1}^{n-1}\left[f(t_i)/F(O)\right]$. Each of the $n-1$ ages is drawn from the distribution truncated at $O$. Multiplying by the uniform ranked-pair probabilities gives the density of the corresponding labelled tree. Yule is obtained by setting $\mu_d=0$. These conditioning choices follow the reconstructed-process treatment discussed by Gernhard [7]. Different conditioning choices give different priors and evidence values.
 Birth and death rates can be inferred jointly with the tree, using proper lognormal priors. The default medians are one and one-half, respectively, with log standard deviations one. The origin age remains supplied. Critical and subcritical parameter combinations are allowed by the implementation.
 ### 4.3 Dated trees conditional on a root split
 For the ranked topology distribution shared by these dated priors, the probability of a particular root split $A\mid B$ is
@@ -202,9 +206,9 @@ $$
 N\frac{\left(\sum_i W_i L_i^\Delta\right)^2}
 {\sum_i W_i L_i^{2\Delta}}.
 $$
-At $\Delta=0$, CESS equals $N$ even when the existing weights are unequal. ESS and CESS coincide after an increment only when the previous weights were equal. phyloSMC uses bisection to choose the largest allowed temperature satisfying $\operatorname{CESS}\geq\rho N$, with default $\rho=0.8$ [10].
+At $\Delta=0$, CESS equals $N$ even when the existing weights are unequal. When the existing weights are equal, CESS equals the ESS of the candidate reweighted population. phyloSMC uses bisection to choose the largest allowed temperature satisfying $\operatorname{CESS}\geq\rho N$, with default $\rho=0.8$ [10].
 ### 5.3 Resampling
-If ESS falls below $\tau N$, with default $\tau=0.5$, systematic resampling draws one offset $U\sim\operatorname{Uniform}(0,1/N)$ and places points
+If ESS falls below $\tau N$, with default $\tau=0.5$, systematic resampling draws one offset $U\sim\operatorname{Uniform}(0,1/N)$ and places points [16]
 $$
 U,\ U+1/N,\ldots,U+(N-1)/N
 $$
@@ -234,7 +238,7 @@ $$
 \exp\left[\beta(\log L'-\log L)+\log p'-\log p
 +\log\frac{q(x\mid x')}{q(x'\mid x)}\right]\right).
 $$
-The likelihood term is tempered; prior and proposal terms are not. Invariance follows from detailed balance of the accepted transition probabilities. Finite rejuvenation does not imply that each particle has independently equilibrated at the new temperature.
+The likelihood contribution is multiplied by $\beta$. The prior and proposal contributions retain their full values. Invariance follows from detailed balance of the accepted transition probabilities [17]. Finite rejuvenation does not imply that each particle has independently equilibrated at the new temperature.
 ### 6.1 Prior independence moves
 Draw the entire proposed state from its joint prior. Since $q(x'\mid x)=p(x')$,
 $$
@@ -242,7 +246,7 @@ $$
 $$
 For a fixed split, use the conditional prior in both the target and proposal. All inferred parameters are redrawn along with the tree. Such moves establish access beyond a local neighbourhood, although their acceptance can be low for informative alignments.
 ### 6.2 Topology moves
-NNI exchanges one child subtree across an eligible internal edge. Selecting an eligible edge and either alternative uniformly gives a symmetric proposal because the number of eligible edges is constant for each supported binary topology class. In unrooted mode, exclude moves across the computational root edge. In fixed-root mode, exclude exchanges across either root child so that the two groups remain intact. Other NNI moves can rearrange relationships within the groups. Movable-root proposals permit changes to the root split.
+Nearest-neighbour interchange (NNI) exchanges one child subtree across an eligible internal edge [18]. Selecting an eligible edge and either alternative uniformly gives a symmetric proposal because the number of eligible edges is constant for each supported binary topology class. In unrooted mode, exclude moves across the computational root edge. In fixed-root mode, exclude exchanges across either root child so that the two groups remain intact. Other NNI moves can rearrange relationships within the groups. Movable-root proposals permit changes to the root split.
 Clock proposals retain node-associated age and rate coordinates. Every topology change is followed by validation of temporal ordering and recalculation of the full tree and clock prior, including changed autocorrelations.
 ### 6.3 Positive scalar multipliers
 For a branch length, relaxed branch rate or positive hyperparameter, propose
@@ -269,6 +273,11 @@ For an old edge of length $L$, choose $f\sim\operatorname{Uniform}(0,1)$ and spl
 $$
 q_e(a,b,y\mid L)=\frac1L\lambda e^{-\lambda y}.
 $$
+
+![Original edge L and its split into a = fL and b = (1 − f)L, with a new pendant edge y.](figures/edge-insertion-jacobian.png)
+
+*Figure 2. Segment a grows by L times the change in the fraction f. The factor 1/L converts the uniform split fraction's density to a density in the new edge coordinates.*
+
 The branch-prior ratio is
 $$
 \frac{\lambda^3 e^{-\lambda(a+b+y)}}{\lambda e^{-\lambda L}}
@@ -309,7 +318,7 @@ $$
 The corresponding unrooted three-tip tree has a two-edge observed path, giving $Z_{U,3}=\tfrac14(1-r^2)$. Both online calculations are checked against these expressions.
 ## 9. Multiprocessing and reproducibility
 Within each stage, prior draws and particle rejuvenation can be assigned to different processes. Temperature selection, weight normalisation and resampling depend on the complete population and remain coordinated. Weight reductions use a fixed order in the parent process.
-Before dispatch, the parent derives one seed from its random callback and allocates jumped xoshiro256++ streams to particle indices. Stream allocation is independent of the number of workers. Each particle receives the same stream and proposal order for a given seed and population, so changing the worker count does not change its result on the same platform and build. This does not promise identical floating-point arithmetic across different compilers or architectures.
+Before dispatch, the parent derives one seed from its random callback and allocates jumped xoshiro256++ streams to particle indices [19]. Stream allocation is independent of the number of workers. Each particle receives the same stream and proposal order for a given seed and population, so changing the worker count preserves its result on the same platform and build. Compare results across compilers or architectures with tolerance for floating-point differences.
 POSIX workers receive private mutable workspaces through `fork()`. They return trees and parameter state through pipes. Trees are serialised as ordered Newick, with age/rate arrays attached by preorder; serial execution performs the same representation normalisation to preserve node ordering. Process creation and transport have a cost, and short analyses can be slower with several workers. There is no MPI or network transport. Because workers use POSIX `fork`, start a multiprocessing analysis from a single-threaded parent process; serial library calls remain available in other hosts.
 Full tree copies and full likelihood calculations are retained in this version. Incremental likelihood caching would reduce work per proposal independently of process-level distribution.
 ## 10. From equations to source
@@ -347,3 +356,19 @@ The tests establish analytic evidence identities, prior moments, topology probab
 [10] Zhou Y, Johansen AM, Aston JAD (2016). Toward automatic model comparison: an adaptive sequential Monte Carlo approach. *Journal of Computational and Graphical Statistics* 25: 701–726. [doi:10.1080/10618600.2015.1060885](https://doi.org/10.1080/10618600.2015.1060885).
 
 [11] Saitou N, Nei M (1987). The neighbor-joining method: a new method for reconstructing phylogenetic trees. *Molecular Biology and Evolution* 4: 406–425. [doi:10.1093/oxfordjournals.molbev.a040454](https://doi.org/10.1093/oxfordjournals.molbev.a040454).
+
+[12] Felsenstein J (2004). *Inferring Phylogenies*. Sinauer Associates, Sunderland, MA.
+
+[13] Farris JS (1972). Estimating phylogenetic trees from distance matrices. *The American Naturalist* 106: 645–668. [doi:10.1086/282802](https://doi.org/10.1086/282802).
+
+[14] Jukes TH, Cantor CR (1969). Evolution of protein molecules. In Munro HN, editor, *Mammalian Protein Metabolism*, volume 3. Academic Press, pp. 21–132. [doi:10.1016/B978-1-4832-3211-9.50009-7](https://doi.org/10.1016/B978-1-4832-3211-9.50009-7).
+
+[15] Tavaré S (1986). Some probabilistic and statistical problems in the analysis of DNA sequences. *Lectures on Mathematics in the Life Sciences* 17: 57–86.
+
+[16] Douc R, Cappé O, Moulines E (2005). Comparison of resampling schemes for particle filtering. *Proceedings of the 4th International Symposium on Image and Signal Processing and Analysis*, pp. 64–69. [arXiv:cs/0507025](https://arxiv.org/abs/cs/0507025).
+
+[17] Hastings WK (1970). Monte Carlo sampling methods using Markov chains and their applications. *Biometrika* 57: 97–109. [doi:10.1093/biomet/57.1.97](https://doi.org/10.1093/biomet/57.1.97).
+
+[18] Robinson DF (1971). Comparison of labeled trees with valency three. *Journal of Combinatorial Theory, Series B* 11: 105–119. [doi:10.1016/0095-8956(71)90020-7](https://doi.org/10.1016/0095-8956(71)90020-7).
+
+[19] Blackman D, Vigna S (2021). Scrambled linear pseudorandom number generators. *ACM Transactions on Mathematical Software* 47: 36. [doi:10.1145/3460772](https://doi.org/10.1145/3460772).

@@ -1,0 +1,80 @@
+name: CMake
+
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [fetch, local, system]
+        shared: ['OFF', 'ON']
+    env:
+      CURUPIXA_MODE: ${{ matrix.mode }}
+      BUILD_SHARED_LIBS: ${{ matrix.shared }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure, build and test
+        shell: bash
+        run: |
+          build_dir="$PWD/build/ci-$CURUPIXA_MODE-$BUILD_SHARED_LIBS"
+          phylo_prefix="$build_dir/install"
+          curupixa_prefix="$build_dir/curupixa-install"
+          package_prefixes="$phylo_prefix"
+          dependency_args=()
+
+          if [[ "$CURUPIXA_MODE" != fetch ]]; then
+            # Obtain the current upstream source using the default configure.
+            cmake -S . -B "$build_dir/bootstrap" -DPHYLOSMC_BUILD_TESTS=OFF -DPHYLOSMC_INSTALL=OFF
+            curupixa_source="$build_dir/bootstrap/_deps/curupixa-src"
+            if [[ "$CURUPIXA_MODE" == local ]]; then
+              dependency_args=(-DFETCHCONTENT_SOURCE_DIR_CURUPIXA="$curupixa_source")
+            else
+              cmake -S "$curupixa_source" -B "$build_dir/curupixa" \
+                -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS="$BUILD_SHARED_LIBS" \
+                -DCURUPIXA_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX="$curupixa_prefix"
+              cmake --build "$build_dir/curupixa" --parallel 2
+              cmake --install "$build_dir/curupixa"
+              dependency_args=(-DCURUPIXA_USE_SYSTEM=ON -DCMAKE_PREFIX_PATH="$curupixa_prefix")
+              package_prefixes="$phylo_prefix;$curupixa_prefix"
+            fi
+          fi
+
+          cmake -S . -B "$build_dir/phyloSMC" \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS="$BUILD_SHARED_LIBS" \
+            -DCMAKE_INSTALL_PREFIX="$phylo_prefix" "${dependency_args[@]}"
+          cmake --build "$build_dir/phyloSMC" --parallel 2
+          ctest --test-dir "$build_dir/phyloSMC" --output-on-failure
+          cmake --install "$build_dir/phyloSMC"
+          "$phylo_prefix/bin/phyloSMC" examples/tiny.fasta --particles 16 --moves 2 --seed 42
+
+          mkdir -p "$build_dir/consumer"
+          cp examples/api.c "$build_dir/consumer/api.c"
+          cat > "$build_dir/consumer/CMakeLists.txt" <<'CMAKE'
+          cmake_minimum_required(VERSION 3.21)
+          project(phyloSMC_consumer LANGUAGES C)
+          find_package(phyloSMC CONFIG REQUIRED)
+          add_executable(api_example api.c)
+          target_link_libraries(api_example PRIVATE phyloSMC::phylosmc)
+          CMAKE
+          cmake -S "$build_dir/consumer" -B "$build_dir/consumer-build" -DCMAKE_PREFIX_PATH="$package_prefixes"
+          cmake --build "$build_dir/consumer-build"
+          "$build_dir/consumer-build/api_example"
+
+          if [[ "$CURUPIXA_MODE" == local && "$BUILD_SHARED_LIBS" == OFF ]]; then
+            mkdir -p "$build_dir/parent"
+            cat > "$build_dir/parent/CMakeLists.txt" <<'CMAKE'
+          cmake_minimum_required(VERSION 3.21)
+          project(phyloSMC_parent LANGUAGES C)
+          add_subdirectory("${CURUPIXA_SOURCE}" curupixa)
+          add_subdirectory("${PHYLOSMC_SOURCE}" phyloSMC)
+          CMAKE
+            cmake -S "$build_dir/parent" -B "$build_dir/parent-build" \
+              -DCURUPIXA_SOURCE="$curupixa_source" -DPHYLOSMC_SOURCE="$PWD" \
+              -DCURUPIXA_USE_SYSTEM=ON -DCMAKE_DISABLE_FIND_PACKAGE_curupixa=TRUE
+          fi
+          if [[ "$CURUPIXA_MODE" != fetch ]]; then
+            curupixa_changes=$(git -C "$curupixa_source" status --porcelain --ignored)
+            test -z "$curupixa_changes"
+          fi
