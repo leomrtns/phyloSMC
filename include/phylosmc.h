@@ -5,6 +5,7 @@
     Wang et al. (2020), doi:10.1093/sysbio/syz028; Fourment et al. (2018), doi:10.1093/sysbio/syx090. */
 #ifndef PHYLOSMC_H
 #define PHYLOSMC_H
+#include "phylosmc_export.h"
 #include <curupixa/inference.h>
 #include <curupixa/likelihood.h>
 #ifdef __cplusplus
@@ -74,7 +75,7 @@ typedef struct {
    Clock mode uses the supplied dated tree prior and absolute branch-rate model.
    Set substitution/infer to sample parameters jointly. Default clock prior is
    constant-size coalescent, with a strict rate of one. workers=1 starts no processes or threads. */
-void psmc_options_init (psmc_options *options);
+PSMC_API void psmc_options_init (psmc_options *options);
 /* Draw from the prior, adapt temperatures by conditional ESS, optionally resample,
    then rejuvenate with MH moves. Models may use any Curupixa state alphabet.
    DEFAULT selects unrooted non-clock or movable-root clock inference. Explicit UNROOTED requires a stationary
@@ -86,7 +87,7 @@ void psmc_options_init (psmc_options *options);
    result destruction. Trees store substitution lengths in non-clock mode and time
    lengths in clock mode. Result arrays own their memory and may be read directly; treat retained results as read-only.
    Failed calls set *out=NULL. Random draws consumed on failure are not restored. */
-crpx_status psmc_anneal (const crpx_character_data *data, const crpx_substitution_model *model,
+PSMC_API crpx_status psmc_anneal (const crpx_character_data *data, const crpx_substitution_model *model,
                          const psmc_options *options, crpx_uniform_function uniform, void *state, psmc_result **out);
 /* Add one taxon (last in data). Earlier names, sites, observation weights and model
    must be unchanged; unit site weights are required. new data may compact patterns
@@ -96,22 +97,22 @@ crpx_status psmc_anneal (const crpx_character_data *data, const crpx_substitutio
    Fixed-root online calls require psmc_online_split() with the extended split; its restriction must equal the old split.
    Input remains unchanged, including on failure. log_evidence adds the predictive
    evidence increment to the previous estimate. No new annealing bridge is claimed. */
-crpx_status psmc_online (const psmc_result *previous, const crpx_character_data *data, crpx_uniform_function uniform,
+PSMC_API crpx_status psmc_online (const psmc_result *previous, const crpx_character_data *data, crpx_uniform_function uniform,
                          void *state, psmc_result **out);
-crpx_status psmc_online_split (const psmc_result *previous, const crpx_character_data *data, const bool *root_side,
+PSMC_API crpx_status psmc_online_split (const psmc_result *previous, const crpx_character_data *data, const bool *root_side,
                                crpx_uniform_function uniform, void *state, psmc_result **out);
 /* Extract the two groups at the biological root of a supplied tree. Names must match observations exactly. */
-crpx_status psmc_root_split (const crpx_tree *tree, const crpx_character_data *data, bool *side);
+PSMC_API crpx_status psmc_root_split (const crpx_tree *tree, const crpx_character_data *data, bool *side);
 /* Construct NJ from observed mismatch proportions (ambiguous observations excluded per pair), root at midpoint,
    then extract the split. No jointly observed sites for a pair is an error. */
-crpx_status psmc_estimate_root_split (const crpx_character_data *data, bool *side);
+PSMC_API crpx_status psmc_estimate_root_split (const crpx_character_data *data, bool *side);
 /* Release a result and its observation reference. NULL is allowed. */
-void psmc_result_free (psmc_result *result);
+PSMC_API void psmc_result_free (psmc_result *result);
 /* Return a cloned tree with substitution lengths, including in clock analyses. */
-crpx_status psmc_substitution_tree (const psmc_result *result, size_t particle, crpx_tree **out);
+PSMC_API crpx_status psmc_substitution_tree (const psmc_result *result, size_t particle, crpx_tree **out);
 /* Select the first taxa observations, preserving sites and ambiguity. Unit site
    weights required. Useful for sequential addition from one complete alignment. */
-crpx_status psmc_data_prefix (const crpx_character_data *data, size_t taxa, crpx_character_data **out);
+PSMC_API crpx_status psmc_data_prefix (const crpx_character_data *data, size_t taxa, crpx_character_data **out);
 #ifdef __cplusplus
 }
 #endif

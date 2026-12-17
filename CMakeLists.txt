@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 project(phyloSMC VERSION 0.1.0 LANGUAGES C)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
+include(GenerateExportHeader)
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
   set(phylosmc_top_level ON)
 else()
@@ -33,8 +34,17 @@ endif()
 
 add_library(phylosmc src/phylosmc.c src/particle.c src/moves.c src/observations.c src/parameters.c src/rooting.c src/workers.c)
 add_library(phyloSMC::phylosmc ALIAS phylosmc)
+if(BUILD_SHARED_LIBS)
+  # Export the declarations marked PSMC_API and keep cross-file helpers internal.
+  set_target_properties(phylosmc PROPERTIES C_VISIBILITY_PRESET hidden)
+endif()
+generate_export_header(phylosmc EXPORT_MACRO_NAME PSMC_API
+  EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/include/phylosmc_export.h")
 target_compile_features(phylosmc PUBLIC c_std_17)
-target_include_directories(phylosmc PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include/phyloSMC>)
+target_include_directories(phylosmc PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/phyloSMC>)
 target_link_libraries(phylosmc PUBLIC curupixa::inference)
 add_executable(phyloSMC src/main.c)
 target_link_libraries(phyloSMC PRIVATE phylosmc)
@@ -72,7 +82,8 @@ if(PHYLOSMC_INSTALL)
   install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/phyloSMC)
   install(FILES README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
   install(DIRECTORY docs/ DESTINATION ${CMAKE_INSTALL_DOCDIR}/docs)
-  install(FILES include/phylosmc.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/phyloSMC)
+  install(FILES include/phylosmc.h "${CMAKE_CURRENT_BINARY_DIR}/include/phylosmc_export.h"
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/phyloSMC)
 
   install(EXPORT phyloSMCTargets NAMESPACE phyloSMC:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/phyloSMC)
   configure_package_config_file(cmake/phyloSMCConfig.cmake.in "${CMAKE_CURRENT_BINARY_DIR}/phyloSMCConfig.cmake"

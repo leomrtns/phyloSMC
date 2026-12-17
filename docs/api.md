@@ -1,6 +1,18 @@
 # C API
 
-Include `phylosmc.h` and link `phyloSMC::phylosmc`. An installed consumer can use `find_package(phyloSMC CONFIG REQUIRED)`. The two-character, three-taxon example builds and runs as part of the test suite. [Public header](https://github.com/leomrtns/phyloSMC/blob/main/include/phylosmc.h) · [Complete example](https://github.com/leomrtns/phyloSMC/blob/main/examples/api.c)
+## Link from another C program
+
+The C API consists of the types and functions in `phylosmc.h`. Both static and shared builds provide the same API. Build and install a shared library with `-DBUILD_SHARED_LIBS=ON`. A downstream CMake project can discover either build from the install prefix with `-DCMAKE_PREFIX_PATH=/path/to/prefix` and link the exported target.
+
+```cmake
+find_package(phyloSMC CONFIG REQUIRED)
+add_executable(my_analysis main.c)
+target_link_libraries(my_analysis PRIVATE phyloSMC::phylosmc)
+```
+
+The target supplies the include path for `#include <phylosmc.h>` and links the required Curupixa components. For source embedding, use `add_subdirectory()` in place of `find_package()` and link the same target.
+
+Functions and public type names use lowercase `psmc_`, such as `psmc_anneal()` and `psmc_options`. Enum constants and public macros use uppercase `PSMC_`. Struct members use lowercase names without the library prefix because they are accessed through their struct. The API exposes functions and types. It has no public global variables. The shared library exports the phyloSMC functions marked `PSMC_API` in the public header. [Public header](https://github.com/leomrtns/phyloSMC/blob/main/include/phylosmc.h) · [Complete example](https://github.com/leomrtns/phyloSMC/blob/main/examples/api.c)
 
 ## Run an analysis
 

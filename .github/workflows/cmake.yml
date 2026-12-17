@@ -49,6 +49,14 @@ jobs:
           cmake --install "$build_dir/phyloSMC"
           "$phylo_prefix/bin/phyloSMC" examples/tiny.fasta --particles 16 --moves 2 --seed 42
 
+          if [[ "$BUILD_SHARED_LIBS" == ON ]]; then
+            # Every declared public function must be exported, with no private phyloSMC symbols.
+            awk '/^PSMC_API / { print $3 }' include/phylosmc.h | sort > "$build_dir/api-expected"
+            nm -D --defined-only "$phylo_prefix/lib/libphylosmc.so" | \
+              awk '$3 ~ /^psmc_/ { print $3 }' | sort > "$build_dir/api-actual"
+            diff -u "$build_dir/api-expected" "$build_dir/api-actual"
+          fi
+
           mkdir -p "$build_dir/consumer"
           cp examples/api.c "$build_dir/consumer/api.c"
           cat > "$build_dir/consumer/CMakeLists.txt" <<'CMAKE'
