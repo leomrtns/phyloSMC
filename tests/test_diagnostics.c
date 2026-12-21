@@ -3,7 +3,7 @@
 /*! \file test_diagnostics.c
     \brief Verify recoverable diagnostics and threading at the C API boundary. */
 #include "phylosmc.h"
-#include <curupixa/global/random_number.h>
+#include <curupixa/random_stream.h>
 #include <assert.h>
 #include <pthread.h>
 #include <string.h>

@@ -3,7 +3,7 @@
 /*! \file test_extended.c
     \brief Validate rooted and unrooted targets, online updates, and worker reproducibility. */
 #include "phylosmc.h"
-#include <curupixa/global/random_number.h>
+#include <curupixa/random_stream.h>
 #include <assert.h>
 #include <math.h>
 #include <string.h>

@@ -4,7 +4,7 @@
     \brief Dispatch independent particle calculations with deterministic random streams. */
 #define _POSIX_C_SOURCE 200809L
 #include "smc_internal.h"
-#include <curupixa/global/random_number.h>
+#include <curupixa/random_stream.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>

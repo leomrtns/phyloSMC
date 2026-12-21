@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Check analytically tractable SMC targets, failure recovery and clock moves. */
 #include "phylosmc.h"
-#include <curupixa/global/random_number.h>
+#include <curupixa/random_stream.h>
 #include <assert.h>
 #include <math.h>
 #include <string.h>

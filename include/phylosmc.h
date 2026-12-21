@@ -101,7 +101,8 @@ PSMC_API crpx_status psmc_online (const psmc_result *previous, const crpx_charac
                          void *state, psmc_result **out);
 PSMC_API crpx_status psmc_online_split (const psmc_result *previous, const crpx_character_data *data, const bool *root_side,
                                crpx_uniform_function uniform, void *state, psmc_result **out);
-/* Extract the two groups at the biological root of a supplied tree. Names must match observations exactly. */
+/* Extract the two groups at the biological root of a supplied tree. Names must match observations exactly.
+   Logically unrooted input returns CRPX_ERROR_UNSUPPORTED; the output array remains unchanged. */
 PSMC_API crpx_status psmc_root_split (const crpx_tree *tree, const crpx_character_data *data, bool *side);
 /* Construct NJ from observed mismatch proportions (ambiguous observations excluded per pair), root at midpoint,
    then extract the split. No jointly observed sites for a pair is an error. */

@@ -29,7 +29,7 @@ psmc_private_anchor (const psmc_evaluation *context, const crpx_tree *tree)
 
 crpx_status
 psmc_private_root_split (const crpx_tree *tree, const crpx_character_data *data, bool *side)
-{ /* Resolve tip correspondence explicitly; an arbitrary internal storage orientation is not a rooted split. */
+{ /* Extract the storage split: also used privately to validate the unrooted singleton anchor. */
   if (!tree || !data || !side) return CRPX_ERROR_INVALID_ARGUMENT;
   crpx_status status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_UNIQUE_TIPS);
   if (status != CRPX_OK) return status;
@@ -58,7 +58,9 @@ psmc_private_root_split (const crpx_tree *tree, const crpx_character_data *data,
 crpx_status
 psmc_root_split (const crpx_tree *tree, const crpx_character_data *data, bool *side)
 {
-  return PSMC_COMPLETE (psmc_private_root_split (tree, data, side));
+  crpx_status status = crpx_tree_require_rooted (tree);
+  if (status == CRPX_OK) status = psmc_private_root_split (tree, data, side);
+  return PSMC_COMPLETE (status);
 }
 
 crpx_status

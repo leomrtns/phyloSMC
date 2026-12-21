@@ -154,6 +154,9 @@ psmc_private_draw_prior (psmc_evaluation *context, psmc_particle *particle)
   }
   free (names);
   if (status != CRPX_OK) return status;
+  /* The conditional rooted sampler supplies our anchor representation, not a biological root. */
+  status = crpx_tree_set_rooted (particle->tree, psmc_private_root_mode (context->options) != PSMC_UNROOTED);
+  if (status != CRPX_OK) return status;
   if (context->options->use_clock) {
     particle->ages = malloc (nodes * sizeof (double));
     particle->rates = malloc (nodes * sizeof (double));
@@ -181,6 +184,8 @@ psmc_private_draw_prior (psmc_evaluation *context, psmc_particle *particle)
 crpx_status
 psmc_private_evaluate (psmc_evaluation *context, psmc_particle *particle)
 {
+  bool unrooted = psmc_private_root_mode (context->options) == PSMC_UNROOTED;
+  if (crpx_tree_is_rooted (particle->tree) == unrooted) return CRPX_ERROR_INVALID_ARGUMENT;
   /* Proposals may replace topology and node IDs. Reset traversal views and reuse numerical capacity. */
   crpx_tree_workspace_reset (context->traversal);
   crpx_likelihood_options options;
@@ -206,7 +211,15 @@ psmc_private_evaluate (psmc_evaluation *context, psmc_particle *particle)
     options.edge_count = context->nodes;
   } else {
     crpx_tree_prior uniform_prior = {CRPX_TREE_PRIOR_UNIFORM, 0, 0, 0, 0};
-    status = crpx_tree_prior_log_density (&uniform_prior, particle->tree, &particle->log_prior);
+    if (unrooted) {
+      /* Unrooted PDA has (2n-5)!! labelled binary topologies (one for n=2).
+         This equals rooted PDA conditioned on the singleton anchor split. Do not
+         apply the rooted split normalizer again or reinterpret the tree flag. */
+      status = crpx_tree_validate_policy (particle->tree, CRPX_TREE_REQUIRE_BINARY);
+      particle->log_prior = 0;
+      for (size_t i = 3; i <= crpx_character_data_taxa (context->data); i++)
+        particle->log_prior -= log (2 * (double)i - 5);
+    } else status = crpx_tree_prior_log_density (&uniform_prior, particle->tree, &particle->log_prior);
     if (status != CRPX_OK) return status;
     crpx_node_id anchor = psmc_private_root_mode (context->options) == PSMC_UNROOTED ?
                           psmc_private_anchor (context, particle->tree) : CRPX_NODE_NONE;
@@ -233,9 +246,10 @@ psmc_private_evaluate (psmc_evaluation *context, psmc_particle *particle)
     }
     free (actual);
     if (status != CRPX_OK) return status;
-    double probability;
+    double probability = 0;
     crpx_tree_prior uniform = {CRPX_TREE_PRIOR_UNIFORM,0,0,0,0};
-    status = crpx_tree_prior_split_log_probability (context->options->use_clock ? &dated : &uniform, n, first, &probability);
+    if (!unrooted)
+      status = crpx_tree_prior_split_log_probability (context->options->use_clock ? &dated : &uniform, n, first, &probability);
     if (status != CRPX_OK) return status;
     particle->log_prior = matches ? particle->log_prior - probability : -INFINITY;
   }

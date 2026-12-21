@@ -4,6 +4,7 @@
     \brief Command-line DNA analyses, diagnostics and particle table output. */
 #include "phylosmc.h"
 #include <curupixa/global/global_variable.h>
+#include <curupixa/random_stream.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -196,9 +197,7 @@ main (int argc, char **argv)
         for (size_t j = 0; j < 4; j++) printf ("\t%.17g", p->frequencies[j]);
         printf ("\t%.17g", p->kappa);
         for (size_t j = 0; j < 6; j++) printf ("\t%.17g", p->exchangeabilities[j]);
-        bool unrooted = options.root_mode == PSMC_UNROOTED ||
-                        (options.root_mode == PSMC_ROOT_DEFAULT && !options.use_clock);
-        printf ("\t%s%s\n", unrooted ? "[&U]" : "[&R]", newick);
+        printf ("\t%s\n", newick);
       }
       crpx_tree_string_free (newick); crpx_tree_free (tree);
     }
@@ -304,7 +303,7 @@ read_tree (const char *path, crpx_tree **out)
   crpx_status status = CRPX_ERROR_IO;
   if (fread (text, 1, bytes, file) == (size_t)bytes) {
     text[bytes] = 0;
-    status = crpx_tree_from_newick (text, out, NULL);
+    status = crpx_tree_from_newick_with_rooting (text, CRPX_TREE_ROOTING_ROOTED, out, NULL);
   }
   fclose (file); free (text);
   return status;

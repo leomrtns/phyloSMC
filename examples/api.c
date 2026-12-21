@@ -4,7 +4,7 @@
     \brief Run a clocked SMC analysis on two binary characters through the C API. */
 #include <phylosmc.h>
 #include <curupixa/global/global_variable.h>
-#include <curupixa/global/random_number.h>
+#include <curupixa/random_stream.h>
 #include <stdio.h>
 static double
 uniform (void *stream)

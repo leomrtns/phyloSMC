@@ -27,7 +27,7 @@ Functions and public type names use lowercase `psmc_`, such as `psmc_anneal()` a
 | `psmc_data_prefix()` | Returns a new character-data object containing the first requested taxa with the same sites and observations. Unit site weights are required. Free the result with `crpx_character_data_free()`. |
 | `psmc_online()` | Appends one taxon to a completed non-clock population under unrooted or movable-root inference. Sites, unit site weights, model, preceding names, and all preceding observations remain the same. |
 | `psmc_online_split()` | Also accepts the fixed-root case, with a side assignment per taxon. The assignments for the old taxa must match the preceding result. |
-| `psmc_root_split()` | Writes the two sides of a supplied binary root into a caller-allocated array of one Boolean per observation taxon. The tree and observation names must match exactly. |
+| `psmc_root_split()` | Writes the two sides of a supplied binary root into a caller-allocated array of one Boolean per observation taxon. The tree and observation names must match exactly; logically unrooted trees return `CRPX_ERROR_UNSUPPORTED`. |
 | `psmc_estimate_root_split()` | Writes a split using pairwise mismatch proportions, neighbour joining and midpoint rooting. Every pair needs jointly observed unambiguous sites. |
 | `psmc_substitution_tree()` | Returns a cloned tree with lengths in substitutions per site. In clock analyses the stored particle tree instead has lengths in time units. Free the clone with `crpx_tree_free()`. |
 | `psmc_result_free()` | Releases particles, trees, arrays, copied split assignments, and the retained observation reference. Accepts `NULL`. |
@@ -76,3 +76,13 @@ For the CLI, `--log-level error|warning|info` selects the Curupixa verbosity and
 Independent analyses can run concurrently in an application with `workers = 1`. Give each call its own random state or synchronise access to a shared generator. The calls can share immutable observations and model objects that remain alive throughout their use. Register the desired diagnostic handler on each application thread and synchronise any writes to callback state shared between threads.
 
 With `workers > 1`, phyloSMC forks POSIX subprocesses. Invoke this mode from a single-threaded process and use `workers = 1` on non-POSIX platforms. Each worker uses process-private workspaces and the parent invokes the caller's diagnostic handler. On the same build and platform, one seed yields the same particle population for different worker counts because the random substreams are assigned by particle index. The [implementation guide](algorithms.md) describes the worker transport.
+
+## Explicit tree interpretation
+
+Particle trees carry Curupixa's logical rootedness flag. Non-clock default and `PSMC_UNROOTED` results are unrooted; fixed-root, movable-root and clock results are rooted. Cloning, online insertion, worker transport and `psmc_substitution_tree()` preserve this interpretation. Curupixa writes a single `[&R]` or `[&U]` Newick annotation, including in CLI output.
+
+The CLI's `--tree` option declares a rooted input context: an unannotated tree is accepted as rooted, while an explicit `[&U]` declaration is rejected. API callers parsing trees themselves should use `crpx_tree_from_newick_with_rooting()` with their intended reading policy. A binary storage root alone does not establish a biological root.
+
+Unrooted particles retain the singleton-anchor representation and its zero computational edge. Their normalized PDA topology log prior is `-log((2n-5)!!)`, with zero for two taxa, and only the `2n-3` biological edges receive exponential length priors. This is the same distribution previously obtained by conditioning rooted PDA on the anchor split. Curupixa's biological tree-prior density APIs now require rooted input, so phyloSMC evaluates this unrooted combinatorial factor directly without a second split correction. Fixed-root analyses still use the rooted prior and its split-conditioning probability. See the [mathematical tutorial](tutorial.md) for the target distribution.
+
+Use `<curupixa/random_stream.h>` for caller-owned RNG streams. The existing `<curupixa/inference.h>` header and `curupixa::inference` CMake target remain supported; logging contexts still use `<curupixa/global/global_variable.h>`.
