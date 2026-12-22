@@ -122,7 +122,7 @@ main (int argc, char **argv)
   crpx_rng_stream stream;
   crpx_rng_stream_init (&stream, seed, 0);
   /* Logging uses a separate context. It does not consume the analysis's random stream. */
-  crpx_global_t logger = crpx_global_init (1, log_level);
+  crpx_global_t logger = crpx_global_new (1, log_level);
   if (!logger) {
     fprintf (stderr, "phyloSMC: could not initialize the Curupixa logger\n");
     return 1;
@@ -206,7 +206,7 @@ main (int argc, char **argv)
   crpx_character_data_free (data); crpx_alignment_free (alignment); free (side);
   crpx_status_report_completion (status, __FILE__, __LINE__, __func__);
   crpx_status_set_handler (previous_handler.callback, previous_handler.user_data);
-  crpx_global_finalise (logger);
+  crpx_global_free (logger);
   return status == CRPX_OK ? 0 : 1;
 }
 

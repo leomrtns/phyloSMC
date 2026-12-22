@@ -30,7 +30,7 @@ main (void)
   crpx_rng_stream stream;
   crpx_rng_stream_init (&stream, 42, 0);
   /* Bind this thread's diagnostics to a caller-owned logger while running the example. */
-  crpx_global_t logger = crpx_global_init (42, "info");
+  crpx_global_t logger = crpx_global_new (42, "info");
   if (!logger) {
     fprintf (stderr, "Could not initialise the Curupixa logger\n");
     return 1;
@@ -47,6 +47,6 @@ main (void)
   crpx_character_data_free (data);
   /* Restore the caller's binding before destroying the context referred to by our handler. */
   crpx_status_set_handler (previous.callback, previous.user_data);
-  crpx_global_finalise (logger);
+  crpx_global_free (logger);
   return status == CRPX_OK ? 0 : 1;
 }

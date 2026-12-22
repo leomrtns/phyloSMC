@@ -36,7 +36,7 @@ Treat a result being read or used for online inference as read-only. Give the on
 
 ## Diagnostics
 
-The library returns a `crpx_status` to its caller. Curupixa provides a thread-local handler that can also receive diagnostic events. Register `crpx_logger_status_callback` with a caller-owned `crpx_global_t` to emit messages. Its log-level filter can show errors, warnings, or successful completion messages. Applications can instead collect the status, source file, line, and function in their own callback.
+The library returns a `crpx_status` to its caller. Curupixa provides a thread-local handler that can also receive diagnostic events. Create a caller-owned logging context with `crpx_global_new()` and register `crpx_logger_status_callback` to emit messages. Restore the previous handler before releasing the context with `crpx_global_free()`. Its log-level filter can show errors, warnings, or successful completion messages. Applications can instead collect the status, source file, line, and function in their own callback.
 
 ```c
 #include <phylosmc.h>
