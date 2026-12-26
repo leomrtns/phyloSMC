@@ -1,3 +1,8 @@
+Official phyloSMC logo: logo.phyloSMC.png (circular, transparent background).
+Alternative layout: logo.phyloSMC-square.png.
+Logo assets: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+The bibliographic record below describes the historical inspiration, not the modern logo.
+
 # logo (CC0) inspired by
 
 https://www.flickr.com/photos/britishlibrary/11201017314/in/album-72157638850077096

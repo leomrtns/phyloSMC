@@ -1,0 +1,76 @@
+Keep this as the only agent-instruction file. Adapted from [Curupixa’s development guidance](https://github.com/leomrtns/curupixa/blob/main/AGENTS.md) for phyloSMC.
+Be concise and improve existing files before adding guides, audits or checklists.
+We must strive to have fewer files, simple paths and documentation organised by public headers and build targets.
+Do not copy private personal information or protected publication content into the repository. Preserve authorised asset provenance and licence notices.
+
+Read relevant headers and code before editing. Keep unfinished ideas in the limitations/future-work discussion in `docs/validation.md` and read it when resuming work. Preserve surrounding conventions; C uses two-space indentation and roughly 120 columns.
+
+## Documentation and comments
+Document the public API both in headers and in `docs`. Headers must support correct calls; component guides must explain API use, prerequisites, ownership, errors and examples, alongside the scientific methods. Keep documentation organised by public headers and build targets, with clear links between these complementary explanations.
+
+All implemented methods require technical and academic documentation: purpose, assumptions, mathematical definitions, algorithm, complexity, exactness and limitations, with appropriate references and figures where necessary. Comment code to explain its operation and reasoning, especially non-obvious implementation choices and departures from published algorithms. Keep implementation-specific contracts beside the code and in its API documentation; keep this file focused on durable principles. Lead with the recommended current API and give alternatives prominence according to their real use cases. Itemise references with a short account of what each supports.
+
+Keep the Docsify manual organised around the overview, mathematical tutorial, implementation, C API and validation. Update `docs/_sidebar.md` and `docs/README.md` together when adding or moving pages; link each page once in the sidebar and leave internal headings on their page. Keep API contracts in `include/phylosmc.h` and `docs/api.md`, derivations in `docs/tutorial.md`, and implementation details in `docs/algorithms.md`.
+
+Cover every public capability in the manual. Let readers use one section independently, with a tested example from setup to interpreting the output. Keep local contents links on the page. Label departures to other chapters and list related entry points where readers will look for them, including specialised adapters.
+
+Write the main guide for downstream developers who know their subject and have yet to see the implementation. Make each capability easy to find and use with minimal reading. Start each section with the problem, the inputs and the meaning of the result. Introduce specialised terms and abbreviations before using them, including on pages readers can reach directly. Prefer familiar scientific language or a short explanation to invented labels. Keep the context a reader needs even when it takes another sentence.
+
+Keep each capability within a few links of its component. Put the practical instructions, a commented example and the relevant references together. Keep future plans with the validation limitations. Leave a blank line after every Markdown table. Use the sidebar hierarchy and indentation to group pages without bold section labels.
+
+Preserve scientific substance when simplifying the manual. Link a few substantial technical appendices from the corresponding guides. Keep derivations, design rationale, alternatives considered, insights from discussions, references, figures and benchmark results there when readers need this depth to extend phyloSMC. Explain why alternatives were adopted, rejected or deferred. Before removing material, check the replacement against the original for lost contracts, algorithms, references and figures.
+
+For a comprehensive revision, review every document paragraph by paragraph in separate passes for scientific and API accuracy, terminology, context for new readers and writing quality. Track coverage outside the repository. Then reread the revised manual independently, check examples against the installed API and verify navigation before reporting coverage. Check the implementation against the manual before claiming that every method is covered.
+
+### Technical and academic writing
+Use UK English and natural, plain, precise academic prose in documentation and comments. Explain mechanisms and relationships with concrete verbs and consistent technical terms. Prefer readability to compressed information density. Define the units, denominator and scope of every reported score or threshold, distinguishing counts, weights, relative frequencies and cumulative coverage. Develop one main idea per paragraph; retain explanatory connections and examples that help readers understand. Preserve the author's terminology, structure and voice unless a change is necessary.
+
+Avoid formulaic prose, promotional claims, unnecessary contrasts, noun stacking, repetitive sentence templates and lists used only for rhythm. Use active voice when a genuine actor matters; use passive voice when the actor is irrelevant or obvious. Do not personify analyses, evidence or methods merely to force active voice. When shortening text, remove redundancy before compressing syntax or discarding substantive explanation.
+
+Keep Markdown paragraphs on one source line and use real, compact headings rather than bold section labels. Use `$...$` for inline maths and `$$` on separate lines for display equations; prefer inline maths for short expressions and avoid unnecessary boxed equations. Preserve paragraph breaks and the surrounding layout conventions.
+
+Do not add generated header copies, mandatory navigation annotations, freshness gates or regeneration duties. Entry READMEs must link actual headers and component guides and visibly show the small dependency hierarchy. Detailed include graphs are optional output in `build/`.
+
+## API naming
+Public functions and types use lowercase `psmc_`; macros and enum constants use uppercase `PSMC_`. Keep cross-file implementation helpers private (`psmc_private_`). Export the public C API through `PSMC_API` and `phyloSMC::phylosmc`.
+
+Use consistent, interpretable names across the whole library: the same operation gets the same verb and matching
+constructor, workspace, result and mapping names. Distinguish scoring fixed inputs from searching alternatives; name
+what varies and explain any dispatch from input metadata. Use `*_new()` / `*_free()` for owned object lifetimes and
+`*_init()` for in-place initialisation. Avoid inconsistent model prefixes and new/old or fast/slow names.
+When renaming/removing an API, update callers, examples, tests and guides together and document downstream migration;
+preserve frozen experiment records.
+
+## Scientific and API invariants
+For every tree operation, explicitly consider logical rootedness, branch-length meaning and availability, and multifurcations. Never infer biological rootedness from storage orientation. Honour declarations, document and validate each method's requirements, preserve relevant properties in derived outputs, and report contradictions or unsupported cases through recoverable errors and logging. Do not silently invent roots or lengths or resolve polytomies. Recheck these concerns and applicable root invariance when adding or changing algorithms; record method-specific conventions in the relevant headers and component guide.
+
+Prefer compact phylogenetic tree data structures, reusable bitset operations and separate, reusable workspaces; let benchmarks guide implementation choices.
+Keep execution portable and serial by default. Prefer compiler-friendly loops, reusable workspaces and batch APIs. Make parallelism explicit and caller-controlled, respect downstream thread budgets and reproducibility, and leave MPI and process-wide settings to the application. Retain hardware-specific code only for measured gains that justify its complexity and memory cost.
+Each worker owns mutable scratch and its random stream; share immutable preparations only as documented.
+Reuse Curupixa’s numerical and tree operations through its public APIs and CMake targets; do not copy its implementation into phyloSMC. Expose reusable operations individually and leave application-specific workflow choices to client programs.
+Expose scientific capabilities through public APIs; keep implementation details private. Report errors and warnings through statuses and diagnostics/logger; never exit or abort inside the library. Validate binary-tree requirements without silently resolving polytomies.
+
+Distinguish heuristics, bounds and exact results. Document unsupported cases and downstream compatibility changes in the component guide. Keep uploaded papers outside the repo, with paper-specific figure prefixes for reading copies.
+
+Treat scoring/optimisation and statistical significance as separate capabilities, even when a paper combines them.
+Expose the calculation independently; do not assume its implementation requires the paper’s randomisation or testing
+procedure. Keep statistical tests optional and composable with different scores. Expect scoring/optimisation to run
+repeatedly: prioritise efficient evaluation, reusable preparation and workspaces, independently of any statistical
+testing.
+
+## Dependency management and assets
+Track the current Curupixa `main`; do not pin a revision. Preserve default FetchContent retrieval, `FETCHCONTENT_SOURCE_DIR_CURUPIXA` for a shared local checkout, and `CURUPIXA_USE_SYSTEM=ON` for installed package discovery. Reuse a parent-provided `curupixa::inference` target. Do not modify the dependency source or introduce symlinks or copies. Review upstream migration notes and rebuild downstream clients when the ABI changes.
+
+Keep the circular `assets/logo.phyloSMC.png` as the official logo and the square image as an alternative. Retain the supplied British Library provenance in `assets/readme.txt`, the README credit and the licence review. Preserve the CC0 asset designation independently of the MIT software licence.
+
+## Verification
+Measure against saved inputs and baseline outputs. Retain significant gains with readable code and acceptable memory; save timings, allocations, correctness checks and limitations beside the experiment. Preserve baselines and keep benchmark dependencies optional.
+
+Run CTest for affected code, including analytic targets, rootedness, diagnostics and worker reproducibility. For dependency or packaging changes, check fetch, local-source and installed-library modes, static/shared builds as applicable, and an installed CMake consumer using `examples/api.c`. Preserve seeded reproducibility across worker counts on the same build; do not promise identical results across Curupixa releases. CI handles portability; formatting/include-graph tools are optional. Preserve licence notices and provenance. Ask before system-wide changes, showing the command. Summarise outcomes without creating another report unless requested.
+
+## Coding structure: compact, shallow hierarchies
+Organise code, dependencies, documentation and comments around a clear shallow tree hierarchy.
+
+1. Give each concept one primary home. Avoid cycles, duplication and unnecessary cross-links. Allow shared dependencies and direct references to related concepts.
+2. Aim for at most four children per node. When adding more, reconsider the grouping. Avoid artificial subdivisions created solely to meet this target.
+3. Keep documentation within four levels where practical. Increase technical detail with depth. Make every level independently informative and its children easy to discover.

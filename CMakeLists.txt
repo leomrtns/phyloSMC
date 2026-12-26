@@ -85,6 +85,8 @@ if(PHYLOSMC_INSTALL)
   install(TARGETS phylosmc phyloSMC EXPORT phyloSMCTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/phyloSMC)
   install(FILES README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+  # Keep the installed README image and its provenance available at the same relative paths.
+  install(DIRECTORY assets/ DESTINATION ${CMAKE_INSTALL_DOCDIR}/assets)
   install(DIRECTORY docs/ DESTINATION ${CMAKE_INSTALL_DOCDIR}/docs)
   install(FILES include/phylosmc.h "${CMAKE_CURRENT_BINARY_DIR}/include/phylosmc_export.h"
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/phyloSMC)
